@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="繁殖ノート">
+<meta name="theme-color" content="#2f5d3a">
+<title>繁殖ノート</title>
+<style>
+  :root {
+    --bg: #f5f4ef; --card: #fff; --ink: #1f2420; --sub: #6b716c; --line: #dcdcd4;
+    --pri: #2f5d3a; --pri-ink: #fff; --danger: #b3261e;
+    --preg: #2e7d32; --wait: #b26a00; --open: #5f6368; --alert: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif; font-size: 17px; }
+  body { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+  header { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; align-items: center;
+    padding: 10px 12px; padding-top: calc(10px + env(safe-area-inset-top)); background: var(--pri); color: var(--pri-ink); }
+  header select { flex: 1; font-size: 17px; padding: 8px; border-radius: 8px; border: 0; }
+  header button { background: transparent; color: var(--pri-ink); border: 1px solid rgba(255,255,255,.5);
+    border-radius: 8px; font-size: 15px; padding: 8px 10px; }
+  nav { position: fixed; bottom: 0; left: 0; right: 0; z-index: 5; display: flex; background: var(--card);
+    border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+  nav button { flex: 1; padding: 14px 0; font-size: 16px; background: none; border: 0; color: var(--sub); }
+  nav button.on { color: var(--pri); font-weight: 700; box-shadow: inset 0 3px 0 var(--pri); }
+  main { padding: 12px; max-width: 720px; margin: 0 auto; }
+  h2 { font-size: 19px; margin: 18px 4px 8px; }
+  h3 { font-size: 16px; margin: 14px 4px 6px; color: var(--sub); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .grow { flex: 1; min-width: 0; }
+  .muted { color: var(--sub); font-size: 14px; }
+  .tap { cursor: pointer; }
+  .tap:active { background: #eef1ec; }
+  .tag { font-weight: 700; }
+  .badge { display: inline-block; font-size: 13px; padding: 2px 8px; border-radius: 99px; color: #fff; white-space: nowrap; }
+  .b-preg { background: var(--preg); } .b-wait { background: var(--wait); } .b-open { background: var(--open); }
+  .b-alert { background: var(--alert); } .b-off { background: #9aa09b; }
+  .when { min-width: 64px; text-align: right; font-size: 14px; }
+  .over { color: var(--alert); font-weight: 700; }
+  button.btn, a.btn { display: block; width: 100%; padding: 14px; font-size: 17px; border-radius: 10px; border: 0;
+    background: var(--pri); color: var(--pri-ink); margin: 8px 0; text-align: center; text-decoration: none; }
+  button.sub { background: #e7ebe5; color: var(--ink); }
+  button.danger { background: #fbe9e7; color: var(--danger); }
+  button.small { display: inline-block; width: auto; padding: 8px 12px; font-size: 15px; margin: 0; }
+  .quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0 4px; }
+  .quick button { padding: 14px 4px; font-size: 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); }
+  label { display: block; font-size: 14px; color: var(--sub); margin: 12px 2px 4px; }
+  input, select, textarea { width: 100%; font-size: 17px; padding: 12px; border: 1px solid var(--line);
+    border-radius: 10px; background: #fff; color: var(--ink); }
+  textarea { min-height: 70px; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 8px; }
+  .chips button { flex: none; padding: 8px 14px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); font-size: 15px; }
+  .chips button.on { background: var(--pri); color: #fff; border-color: var(--pri); }
+  .radio { display: flex; gap: 8px; }
+  .radio label { flex: 1; margin: 0; text-align: center; padding: 12px 4px; border: 1px solid var(--line);
+    border-radius: 10px; background: #fff; color: var(--ink); font-size: 16px; }
+  .radio input { display: none; }
+  .radio input:checked + span { font-weight: 700; color: var(--pri); }
+  .radio label:has(input:checked) { border-color: var(--pri); box-shadow: inset 0 0 0 1px var(--pri); }
+  .code { font-family: ui-monospace, Menlo, monospace; font-size: 24px; letter-spacing: 3px; font-weight: 700; }
+  .empty { text-align: center; color: var(--sub); padding: 28px 8px; }
+  #toast { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: #222; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 15px; opacity: 0;
+    transition: opacity .2s; pointer-events: none; z-index: 10; max-width: 90vw; }
+  #toast.show { opacity: .95; } #toast.err { background: var(--danger); }
+  .login { max-width: 420px; margin: 8vh auto 0; }
+  .login h1 { font-size: 26px; text-align: center; color: var(--pri); }
+  body:not(.is-vet) .vet-only { display: none !important; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header id="hdr" hidden>
+  <select id="farmSel" aria-label="農場"></select>
+  <button id="btnSettings" type="button">設定</button>
+</header>
+<main id="main"><div class="empty">読み込み中…</div></main>
+<nav id="tabs" hidden>
+  <button type="button" data-tab="tasks">予定</button>
+  <button type="button" data-tab="cows">牛一覧</button>
+  <button type="button" data-tab="farms" class="vet-only">農場管理</button>
+</nav>
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// =====================================================================
+// ここだけ書き換える（Supabase の Project Settings → API Keys で確認）
+// =====================================================================
+const SUPABASE_URL = 'https://zmcxciyorrubkfydyggb.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_z0oPgk2HaJah46PY7jD1wQ_em7lb5OO';   // Publishable key（旧 anon key でも可）。secret key は絶対に入れない
+
+// 繁殖の目安（クリニックの方針に合わせて変更してOK）
+const CONFIG = {
+  GEST: { '黒毛和種': 285, 'ホルスタイン': 280, '交雑種': 282, 'その他': 283 }, // 妊娠期間（日）
+  PREG_CHECK_DAYS: 30,     // 授精後○日で妊娠鑑定
+  RECHECK_DAYS: 14,        // 「再検」の○日後に再鑑定
+  RETURN_HEAT: [18, 24],   // 授精後の再発情観察期間
+  VWP_DAYS: 45,            // 分娩後○日から授精対象
+  OPEN_ALERT_DAYS: 90,     // 分娩後○日空胎なら要検診
+  DRY_OFF_DAYS: 60,        // 乳牛: 分娩予定の○日前に乾乳
+  ET_EMBRYO_AGE: 7,        // 移植胚の日齢（ETは予定日をこの日数だけ前倒し）
+  LOOKAHEAD: 14,           // 予定タブに何日先まで出すか
+  LOOKBACK: 30,            // 期限超過を何日前まで出すか
+};
+// =====================================================================
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------- 日付 ----------
+const DAY = 86400000;
+const todayStr = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const toD = s => new Date(s + 'T00:00:00Z');
+const addDays = (s, n) => new Date(toD(s).getTime() + n * DAY).toISOString().slice(0, 10);
+const diffDays = (a, b) => Math.round((toD(a) - toD(b)) / DAY); // a − b
+const md = s => { const d = toD(s); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
+const rel = s => { const n = diffDays(s, todayStr()); return n === 0 ? '今日' : n > 0 ? `${n}日後` : `${-n}日超過`; };
+
+// ---------- 状態 ----------
+const state = {
+  user: null, profile: null, farms: [], farmId: null,
+  cows: [], events: [], evByCow: new Map(), info: new Map(),
+  tab: 'tasks', cowId: null, filter: 'all', q: '',
+};
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+
+let toastTimer;
+function toast(msg, err = false) {
+  const t = $('#toast'); t.textContent = msg; t.className = 'show' + (err ? ' err' : '');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = '', err ? 4000 : 2000);
+}
+function fail(e) { console.error(e); toast(jaError(e), true); }
+function jaError(e) {
+  const m = (e && (e.message || e.error_description)) || String(e);
+  if (/Invalid login credentials/i.test(m)) return 'メールアドレスかパスワードが違います';
+  if (/already registered/i.test(m)) return 'このメールアドレスは登録済みです';
+  if (/Password should be/i.test(m)) return 'パスワードは6文字以上にしてください';
+  if (/duplicate key.*ear_tag|cows_farm_id_ear_tag_key/i.test(m)) return 'この番号の牛はすでに登録されています';
+  if (/row-level security|permission denied/i.test(m)) return '権限がありません';
+  if (/Failed to fetch|NetworkError/i.test(m)) return '通信できません。電波の良い場所で再度お試しください';
+  return m;
+}
+
+async function fetchAll(build) {
+  const out = []; const size = 1000;
+  for (let from = 0; ; from += size) {
+    const { data, error } = await build().range(from, from + size - 1);
+    if (error) throw error;
+    out.push(...data);
+    if (data.length < size) break;
+  }
+  return out;
+}
+
+// ---------- 繁殖ステータスの判定 ----------
+function analyze(cow, evs) {
+  let calvings = 0, lastCalving = null, service = null, preg = null, checkDate = null, lastHeat = null;
+  for (const e of evs) {
+    switch (e.event_type) {
+      case '分娩': calvings++; lastCalving = e.event_date; service = null; preg = null; checkDate = null; break;
+      case '流産': service = null; preg = null; checkDate = null; break;
+      case '授精': case '受精卵移植': service = e; preg = null; checkDate = null; break;
+      case '妊娠鑑定': preg = e.result; checkDate = e.event_date; break;
+      case '発情': lastHeat = e.event_date; break;
+    }
+  }
+  const t = todayStr();
+  const off = service && service.event_type === '受精卵移植' ? CONFIG.ET_EMBRYO_AGE : 0;
+  const gest = CONFIG.GEST[cow.breed] ?? 283;
+  const returned = service && !preg && lastHeat && diffDays(lastHeat, service.event_date) >= 15;
+
+  let status, cls;
+  if (preg === '妊娠') { status = '妊娠'; cls = 'preg'; }
+  else if (service && !returned && preg !== '不受胎') { status = preg === '再検' ? '再検待ち' : '鑑定待ち'; cls = 'wait'; }
+  else { status = '空胎'; cls = 'open'; }
+
+  const due = (status === '妊娠' && service) ? addDays(service.event_date, gest - off) : null;
+  const dim = lastCalving ? diffDays(t, lastCalving) : null;
+  const tasks = [];
+  const add = (date, label, kind, until) => tasks.push({ date, label, kind, until, cow });
+
+  if (status === '鑑定待ち') {
+    if (!lastHeat || lastHeat < service.event_date) {
+      add(addDays(service.event_date, CONFIG.RETURN_HEAT[0] - off),
+          `再発情の観察（〜${md(addDays(service.event_date, CONFIG.RETURN_HEAT[1] - off))}）`, 'heat',
+          addDays(service.event_date, CONFIG.RETURN_HEAT[1] - off));
+    }
+    add(addDays(service.event_date, CONFIG.PREG_CHECK_DAYS - off), '妊娠鑑定', 'check');
+  }
+  if (preg === '不受胎') add(checkDate, '不受胎：再授精の検討', 'ai');
+  if (status === '再検待ち') add(addDays(checkDate, CONFIG.RECHECK_DAYS), '再鑑定', 'check');
+  if (due) {
+    add(due, '分娩予定', 'calving');
+    if (cow.breed === 'ホルスタイン') add(addDays(due, -CONFIG.DRY_OFF_DAYS), '乾乳予定', 'dry');
+  }
+  if (status === '空胎' && lastCalving) {
+    if (!service && dim < CONFIG.OPEN_ALERT_DAYS) add(addDays(lastCalving, CONFIG.VWP_DAYS), '授精開始の目安', 'ai');
+    if (dim >= CONFIG.OPEN_ALERT_DAYS) add(addDays(lastCalving, CONFIG.OPEN_ALERT_DAYS), `長期空胎（分娩後${dim}日）要検診`, 'alert');
+  }
+  if (status === '空胎' && lastHeat && (!service || lastHeat >= service.event_date)) {
+    add(addDays(lastHeat, 21), '次回発情予定', 'heat', addDays(lastHeat, 24));
+  }
+  return {
+    status, cls, due, dim, service, lastCalving,
+    parity: (cow.parity || 0) + calvings,
+    sinceService: service ? diffDays(t, service.event_date) : null,
+    tasks,
+  };
+}
+
+function summaryLine(inf) {
+  const parts = [`${inf.parity}産`];
+  if (inf.status === '妊娠' && inf.due) parts.push(`分娩予定 ${md(inf.due)}`);
+  else if (inf.service && inf.status !== '空胎') parts.push(`${inf.service.event_type === '受精卵移植' ? 'ET' : '授精'}後${inf.sinceService}日`);
+  else if (inf.dim != null) parts.push(`分娩後${inf.dim}日`);
+  return parts.join('・');
+}
+
+// ---------- 起動・ログイン ----------
+async function init() {
+  document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => go(b.dataset.tab));
+  $('#btnSettings').onclick = () => go('settings');
+  $('#farmSel').onchange = async e => { state.farmId = e.target.value; store.set('farmId', state.farmId); await loadData(); };
+  sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') location.reload(); });
+
+  if (SUPABASE_URL.includes('xxxx')) {
+    $('#main').innerHTML = `<div class="card">index.html の先頭にある <b>SUPABASE_URL</b> と <b>SUPABASE_KEY</b> を書き換えてください。</div>`;
+    return;
+  }
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return renderLogin();
+  state.user = session.user;
+  await loadProfile();
+}
+
+function renderLogin(mode = 'login') {
+  $('#hdr').hidden = true; $('#tabs').hidden = true;
+  const signup = mode === 'signup';
+  $('#main').innerHTML = `
+    <div class="login">
+      <h1>繁殖ノート</h1>
+      <div class="card">
+        ${signup ? `<label>お名前（表示用）</label><input id="lName" autocomplete="name" placeholder="例: 田中牧場 田中">` : ''}
+        <label>メールアドレス</label><input id="lEmail" type="email" autocomplete="email" inputmode="email">
+        <label>パスワード（6文字以上）</label><input id="lPass" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}">
+        <button class="btn" id="lGo">${signup ? '登録する' : 'ログイン'}</button>
+        <button class="btn sub" id="lSwitch">${signup ? 'ログイン画面に戻る' : 'はじめての方（新規登録）'}</button>
+      </div>
+    </div>`;
+  $('#lSwitch').onclick = () => renderLogin(signup ? 'login' : 'signup');
+  $('#lGo').onclick = async () => {
+    const email = $('#lEmail').value.trim(), password = $('#lPass').value;
+    if (!email || !password) return toast('メールとパスワードを入れてください', true);
+    $('#lGo').disabled = true;
+    try {
+      let res;
+      if (signup) {
+        res = await sb.auth.signUp({ email, password, options: { data: { display_name: $('#lName').value.trim() } } });
+        if (!res.error && !res.data.session) { toast('確認メールを送りました。メール内のリンクを開いてください'); $('#lGo').disabled = false; return; }
+      } else {
+        res = await sb.auth.signInWithPassword({ email, password });
+      }
+      if (res.error) throw res.error;
+      state.user = res.data.session.user;
+      await loadProfile();
+    } catch (e) { fail(e); $('#lGo').disabled = false; }
+  };
+}
+
+async function loadProfile() {
+  try {
+    const { data: prof, error } = await sb.from('profiles').select('*').eq('id', state.user.id).single();
+    if (error) throw error;
+    state.profile = prof;
+    document.body.classList.toggle('is-vet', !!prof.is_vet);
+    await loadFarms();
+  } catch (e) { fail(e); }
+}
+
+async function loadFarms() {
+  const { data, error } = await sb.from('farms').select('*').order('name');
+  if (error) return fail(error);
+  state.farms = data;
+  const vet = state.profile.is_vet;
+  if (!data.length && !vet) return renderJoin(true);
+
+  const saved = store.get('farmId');
+  const ok = saved && ((saved === 'ALL' && vet) || data.some(f => f.id === saved));
+  state.farmId = ok ? saved : (vet && data.length !== 1 ? 'ALL' : data[0].id);
+
+  const sel = $('#farmSel');
+  sel.innerHTML = (vet ? `<option value="ALL">全農場（${data.length}）</option>` : '') +
+    data.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('');
+  sel.value = state.farmId;
+  $('#hdr').hidden = false; $('#tabs').hidden = false;
+  if (vet && !data.length) state.tab = 'farms';
+  await loadData();
+}
+
+async function loadData() {
+  try {
+    const all = state.farmId === 'ALL';
+    const [cows, events] = await Promise.all([
+      fetchAll(() => { const q = sb.from('cows').select('*').order('ear_tag'); return all ? q : q.eq('farm_id', state.farmId); }),
+      fetchAll(() => { const q = sb.from('repro_events').select('*').order('event_date').order('created_at'); return all ? q : q.eq('farm_id', state.farmId); }),
+    ]);
+    state.cows = cows; state.events = events;
+    state.evByCow = new Map(cows.map(c => [c.id, []]));
+    for (const e of events) state.evByCow.get(e.cow_id)?.push(e);
+    state.info = new Map(cows.map(c => [c.id, analyze(c, state.evByCow.get(c.id))]));
+    render();
+  } catch (e) { fail(e); }
+}
+
+// ---------- 画面切り替え ----------
+function go(tab, cowId = null) { state.tab = tab; state.cowId = cowId; render(); window.scrollTo(0, 0); }
+function render() {
+  document.querySelectorAll('#tabs button').forEach(b =>
+    b.classList.toggle('on', b.dataset.tab === state.tab || (state.tab === 'cow' && b.dataset.tab === 'cows')));
+  ({ tasks: renderTasks, cows: renderCows, cow: renderCow, farms: renderFarms, settings: renderSettings }[state.tab] || renderTasks)();
+}
+const farmName = id => state.farms.find(f => f.id === id)?.name ?? '';
+const showFarm = () => state.farmId === 'ALL';
+const cowLabel = c => `<span class="tag">${esc(c.ear_tag)}</span>${c.name ? ' ' + esc(c.name) : ''}${showFarm() ? ` <span class="muted">${esc(farmName(c.farm_id))}</span>` : ''}`;
+
+// ---------- 予定 ----------
+function renderTasks() {
+  const t = todayStr(), from = addDays(t, -CONFIG.LOOKBACK), to = addDays(t, CONFIG.LOOKAHEAD);
+  const list = [];
+  for (const c of state.cows) {
+    if (!c.active) continue;
+    for (const k of state.info.get(c.id).tasks) {
+      if (k.kind === 'alert') { list.push({ ...k, sort: k.date }); continue; }
+      if (k.until && k.until < t) continue;                   // 観察期間が終わったもの
+      const sort = (k.until && k.date <= t) ? t : k.date;     // 観察期間中は「今日」
+      if (sort >= from && sort <= to) list.push({ ...k, sort });
+    }
+  }
+  list.sort((a, b) => a.sort.localeCompare(b.sort));
+  const groups = [
+    ['期限を過ぎたもの', list.filter(k => k.kind !== 'alert' && k.sort < t)],
+    ['今日', list.filter(k => k.kind !== 'alert' && k.sort === t)],
+    [`これから${CONFIG.LOOKAHEAD}日`, list.filter(k => k.kind !== 'alert' && k.sort > t)],
+    ['要チェック', list.filter(k => k.kind === 'alert')],
+  ];
+  const row = k => `
+    <div class="card tap row" data-cow="${k.cow.id}">
+      <div class="grow"><div>${cowLabel(k.cow)}</div><div>${esc(k.label)}</div></div>
+      <div class="when ${k.sort < t || k.kind === 'alert' ? 'over' : ''}">${k.kind === 'alert' ? '' : md(k.date) + '<br>' + rel(k.sort)}</div>
+    </div>`;
+  const body = groups.filter(g => g[1].length).map(g => `<h2>${g[0]}（${g[1].length}）</h2>${g[1].map(row).join('')}`).join('');
+  $('#main').innerHTML = body || `<div class="empty">${state.cows.length ? '近日の予定はありません' : 'まず「牛一覧」から牛を登録してください'}</div>`;
+  bindCowTaps();
+}
+function bindCowTaps() {
+  document.querySelectorAll('[data-cow]').forEach(el => el.onclick = () => go('cow', el.dataset.cow));
+}
+
+// ---------- 牛一覧 ----------
+function renderCows() {
+  const filters = [['all', 'すべて'], ['preg', '妊娠'], ['wait', '鑑定待ち'], ['open', '空胎'], ['off', '飼養終了']];
+  const q = state.q.toLowerCase();
+  const cows = state.cows.filter(c => {
+    const inf = state.info.get(c.id);
+    if (state.filter === 'off') { if (c.active) return false; }
+    else { if (!c.active) return false; if (state.filter !== 'all' && inf.cls !== state.filter) return false; }
+    return !q || (c.ear_tag + ' ' + (c.name || '')).toLowerCase().includes(q);
+  });
+  $('#main').innerHTML = `
+    <input id="cq" type="search" placeholder="番号・名前で検索" value="${esc(state.q)}">
+    <div class="chips">${filters.map(([k, l]) => `<button data-f="${k}" class="${state.filter === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <button class="btn" id="addCow">＋ 牛を登録</button>
+    ${cows.map(c => {
+      const inf = state.info.get(c.id);
+      return `<div class="card tap row" data-cow="${c.id}">
+        <div class="grow"><div>${cowLabel(c)}</div><div class="muted">${esc(c.breed)}・${summaryLine(inf)}</div></div>
+        <span class="badge ${c.active ? 'b-' + inf.cls : 'b-off'}">${c.active ? inf.status : '終了'}</span></div>`;
+    }).join('') || '<div class="empty">該当する牛はいません</div>'}`;
+  const cq = $('#cq');
+  cq.oninput = () => { state.q = cq.value; const pos = cq.selectionStart; renderCows(); const n = $('#cq'); n.focus(); n.setSelectionRange(pos, pos); };
+  document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { state.filter = b.dataset.f; renderCows(); });
+  $('#addCow').onclick = () => renderCowForm(null);
+  bindCowTaps();
+}
+
+// ---------- 牛の詳細 ----------
+function renderCow() {
+  const c = state.cows.find(x => x.id === state.cowId);
+  if (!c) return go('cows');
+  const inf = state.info.get(c.id);
+  const evs = [...state.evByCow.get(c.id)].reverse();
+  const canEdit = e => state.profile.is_vet || e.created_by === state.user.id;
+  const detail = e => [e.sire, e.result, e.note].filter(Boolean).map(esc).join('・');
+  $('#main').innerHTML = `
+    <button class="btn sub small" id="back">← 戻る</button>
+    <div class="card" style="margin-top:10px">
+      <div class="row"><div class="grow" style="font-size:20px">${cowLabel(c)}</div>
+        <span class="badge ${c.active ? 'b-' + inf.cls : 'b-off'}">${c.active ? inf.status : '終了'}</span></div>
+      <div class="muted">${esc(c.breed)}・${summaryLine(inf)}${c.birth_date ? `・${md(c.birth_date)}/${toD(c.birth_date).getUTCFullYear()}生` : ''}</div>
+      ${inf.due ? `<div>分娩予定日: <b>${inf.due}</b>（${rel(inf.due)}）</div>` : ''}
+      ${c.note ? `<div class="muted">${esc(c.note)}</div>` : ''}
+    </div>
+    <h3>記録する</h3>
+    <div class="quick">${['発情', '授精', '妊娠鑑定', '分娩', '受精卵移植', 'その他'].map(t => `<button data-ev="${t}">${t === '受精卵移植' ? 'ET' : t}</button>`).join('')}</div>
+    <div class="quick" style="grid-template-columns:1fr"><button data-ev="流産">流産・早産</button></div>
+    <h3>履歴</h3>
+    ${evs.map(e => `<div class="card row">
+        <div class="grow"><div><b>${esc(e.event_type)}</b> <span class="muted">${e.event_date}</span></div>
+        ${detail(e) ? `<div class="muted">${detail(e)}</div>` : ''}</div>
+        ${canEdit(e) ? `<button class="btn danger small" data-del="${e.id}">削除</button>` : ''}
+      </div>`).join('') || '<div class="empty">まだ記録がありません</div>'}
+    <button class="btn sub" id="editCow">牛の情報を編集</button>`;
+  $('#back').onclick = () => go('cows');
+  $('#editCow').onclick = () => renderCowForm(c);
+  document.querySelectorAll('[data-ev]').forEach(b => b.onclick = () => renderEventForm(c, b.dataset.ev));
+  document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    if (!confirm('この記録を削除しますか？')) return;
+    const { error } = await sb.from('repro_events').delete().eq('id', b.dataset.del);
+    if (error) return fail(error);
+    toast('削除しました'); await loadData();
+  });
+}
+
+// ---------- 記録フォーム ----------
+function renderEventForm(cow, type) {
+  const needSire = type === '授精' || type === '受精卵移植';
+  $('#main').innerHTML = `
+    <button class="btn sub small" id="back">← 戻る</button>
+    <h2>${cowLabel(cow)}：${esc(type)}</h2>
+    <div class="card">
+      <label>日付</label><input id="fDate" type="date" value="${todayStr()}" max="${addDays(todayStr(), 1)}">
+      ${needSire ? `<label>${type === '授精' ? '種雄牛' : '受精卵（種雄牛・ドナーなど）'}</label><input id="fSire" list="sires">
+        <datalist id="sires">${[...new Set(state.events.filter(e => e.sire).map(e => e.sire))].slice(-30).map(s => `<option value="${esc(s)}">`).join('')}</datalist>` : ''}
+      ${type === '妊娠鑑定' ? `<label>結果</label><div class="radio">
+        ${['妊娠', '不受胎', '再検'].map((r, i) => `<label><input type="radio" name="fRes" value="${r}" ${i === 0 ? 'checked' : ''}><span>${r}</span></label>`).join('')}</div>` : ''}
+      <label>メモ（任意）</label><textarea id="fNote"></textarea>
+      <button class="btn" id="save">保存</button>
+    </div>`;
+  $('#back').onclick = () => go('cow', cow.id);
+  $('#save').onclick = async () => {
+    const row = {
+      farm_id: cow.farm_id, cow_id: cow.id, event_type: type, event_date: $('#fDate').value,
+      sire: needSire ? ($('#fSire').value.trim() || null) : null,
+      result: type === '妊娠鑑定' ? document.querySelector('input[name=fRes]:checked').value : null,
+      note: $('#fNote').value.trim() || null, created_by: state.user.id,
+    };
+    if (!row.event_date) return toast('日付を入れてください', true);
+    $('#save').disabled = true;
+    const { error } = await sb.from('repro_events').insert(row);
+    if (error) { $('#save').disabled = false; return fail(error); }
+    toast('保存しました'); await loadData(); go('cow', cow.id);
+  };
+}
+
+// ---------- 牛の登録・編集 ----------
+function renderCowForm(cow) {
+  const isNew = !cow;
+  const needFarm = isNew && state.farmId === 'ALL';
+  if (needFarm && !state.farms.length) return toast('先に「農場管理」で農場を作ってください', true);
+  const v = cow || { ear_tag: '', name: '', breed: '黒毛和種', birth_date: '', parity: 0, note: '', active: true };
+  $('#main').innerHTML = `
+    <button class="btn sub small" id="back">← 戻る</button>
+    <h2>${isNew ? '牛を登録' : '牛の情報を編集'}</h2>
+    <div class="card">
+      ${needFarm ? `<label>農場</label><select id="cFarm">${state.farms.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('')}</select>` : ''}
+      <label>番号（個体識別番号 または 管理番号）</label><input id="cTag" value="${esc(v.ear_tag)}" inputmode="numeric">
+      <label>名号・呼び名（任意）</label><input id="cName" value="${esc(v.name)}">
+      <label>品種</label><select id="cBreed">${Object.keys(CONFIG.GEST).map(b => `<option ${b === v.breed ? 'selected' : ''}>${b}</option>`).join('')}</select>
+      <label>生年月日（任意）</label><input id="cBirth" type="date" value="${esc(v.birth_date)}">
+      <label>登録時点の産次（未経産なら0）</label><input id="cPar" type="number" min="0" value="${v.parity}" inputmode="numeric">
+      <label>メモ（任意）</label><textarea id="cNote">${esc(v.note)}</textarea>
+      ${isNew ? '' : `<label><input id="cAct" type="checkbox" ${v.active ? 'checked' : ''} style="width:auto"> 飼養中（出荷・廃用したら外す）</label>`}
+      <button class="btn" id="save">保存</button>
+    </div>`;
+  $('#back').onclick = () => isNew ? go('cows') : go('cow', cow.id);
+  $('#save').onclick = async () => {
+    const row = {
+      ear_tag: $('#cTag').value.trim(), name: $('#cName').value.trim() || null, breed: $('#cBreed').value,
+      birth_date: $('#cBirth').value || null, parity: parseInt($('#cPar').value, 10) || 0, note: $('#cNote').value.trim() || null,
+    };
+    if (!row.ear_tag) return toast('番号を入れてください', true);
+    $('#save').disabled = true;
+    let res;
+    if (isNew) {
+      row.farm_id = needFarm ? $('#cFarm').value : state.farmId;
+      res = await sb.from('cows').insert(row).select().single();
+    } else {
+      row.active = $('#cAct').checked;
+      res = await sb.from('cows').update(row).eq('id', cow.id).select().single();
+    }
+    if (res.error) { $('#save').disabled = false; return fail(res.error); }
+    toast('保存しました'); await loadData(); go('cow', res.data.id);
+  };
+}
+
+// ---------- 農場管理（獣医のみ） ----------
+async function renderFarms() {
+  if (!state.profile.is_vet) return go('tasks');
+  $('#main').innerHTML = '<div class="empty">読み込み中…</div>';
+  const { data: members, error } = await sb.from('farm_members').select('farm_id, user_id, profiles(display_name)');
+  if (error) return fail(error);
+  const counts = new Map();
+  for (const c of state.cows) if (c.active) counts.set(c.farm_id, (counts.get(c.farm_id) || 0) + 1);
+  $('#main').innerHTML = `
+    <h2>農場を追加</h2>
+    <div class="card"><input id="nFarm" placeholder="農場名（例: 田中牧場）"><button class="btn" id="addFarm">作成して招待コードを発行</button></div>
+    <h2>農場一覧（${state.farms.length}）</h2>
+    ${state.farms.map(f => {
+      const ms = members.filter(m => m.farm_id === f.id);
+      return `<div class="card">
+        <div class="row"><div class="grow"><b>${esc(f.name)}</b></div>
+          <span class="muted">${state.farmId === 'ALL' ? `飼養中 ${counts.get(f.id) || 0}頭` : ''}</span></div>
+        <div class="muted" style="margin-top:6px">招待コード（農家さんに伝える）</div>
+        <div class="row"><div class="grow code">${esc(f.invite_code)}</div>
+          <button class="btn sub small" data-regen="${f.id}">再発行</button></div>
+        <div class="muted" style="margin-top:6px">メンバー: ${ms.length ? '' : 'まだいません'}</div>
+        ${ms.map(m => `<div class="row" style="margin-top:4px"><div class="grow">${esc(m.profiles?.display_name || '(名前未設定)')}</div>
+          <button class="btn danger small" data-rm="${f.id}|${m.user_id}">外す</button></div>`).join('')}
+      </div>`;
+    }).join('') || '<div class="empty">まだ農場がありません</div>'}`;
+  $('#addFarm').onclick = async () => {
+    const name = $('#nFarm').value.trim();
+    if (!name) return toast('農場名を入れてください', true);
+    const { error } = await sb.from('farms').insert({ name });
+    if (error) return fail(error);
+    toast('作成しました'); state.tab = 'farms'; await loadFarms();
+  };
+  document.querySelectorAll('[data-regen]').forEach(b => b.onclick = async () => {
+    if (!confirm('招待コードを作り直しますか？（古いコードは使えなくなります。参加済みの人はそのまま）')) return;
+    const { error } = await sb.rpc('regenerate_invite_code', { fid: b.dataset.regen });
+    if (error) return fail(error);
+    await loadFarms();
+  });
+  document.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
+    if (!confirm('この人を農場から外しますか？（データは消えません）')) return;
+    const [fid, uid] = b.dataset.rm.split('|');
+    const { error } = await sb.from('farm_members').delete().eq('farm_id', fid).eq('user_id', uid);
+    if (error) return fail(error);
+    renderFarms();
+  });
+}
+
+// ---------- 招待コード入力 ----------
+function renderJoin(first) {
+  $('#hdr').hidden = first; $('#tabs').hidden = first;
+  $('#main').innerHTML = `
+    ${first ? '' : '<button class="btn sub small" id="back">← 戻る</button>'}
+    <h2>${first ? 'ようこそ' : '農場を追加'}</h2>
+    <div class="card">
+      <div>獣医さんから聞いた<b>招待コード（8文字）</b>を入れてください。</div>
+      <label>招待コード</label><input id="jCode" autocapitalize="characters" autocomplete="off" class="code">
+      <button class="btn" id="jGo">参加する</button>
+    </div>
+    ${first ? '<button class="btn sub" id="logout">ログアウト</button>' : ''}`;
+  if (!first) $('#back').onclick = () => go('settings');
+  if (first) $('#logout').onclick = () => sb.auth.signOut();
+  $('#jGo').onclick = async () => {
+    const code = $('#jCode').value;
+    if (!code.trim()) return toast('コードを入れてください', true);
+    const { data, error } = await sb.rpc('join_farm', { code });
+    if (error) return fail(error);
+    store.set('farmId', data); toast('参加しました'); state.tab = 'tasks'; await loadFarms();
+  };
+}
+
+// ---------- 設定 ----------
+function renderSettings() {
+  $('#main').innerHTML = `
+    <h2>設定</h2>
+    <div class="card">
+      <div class="muted">${esc(state.user.email)}${state.profile.is_vet ? '（獣医アカウント）' : ''}</div>
+      <label>表示名</label><input id="sName" value="${esc(state.profile.display_name)}">
+      <button class="btn" id="sSave">表示名を保存</button>
+    </div>
+    <button class="btn sub" id="sJoin">招待コードで農場を追加</button>
+    <button class="btn sub" id="sReload">データを再読み込み</button>
+    <button class="btn danger" id="sOut">ログアウト</button>
+    <p class="muted" style="text-align:center">ホーム画面に追加するとアプリのように使えます<br>（iPhone: 共有 → ホーム画面に追加 ／ Android: ︙ → ホーム画面に追加）</p>`;
+  $('#sSave').onclick = async () => {
+    const display_name = $('#sName').value.trim();
+    const { error } = await sb.from('profiles').update({ display_name }).eq('id', state.user.id);
+    if (error) return fail(error);
+    state.profile.display_name = display_name; toast('保存しました');
+  };
+  $('#sJoin').onclick = () => renderJoin(false);
+  $('#sReload').onclick = async () => { await loadFarms(); toast('更新しました'); };
+  $('#sOut').onclick = () => sb.auth.signOut();
+}
+
+init();
+</script>
+</body>
+</html>
