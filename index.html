@@ -39,7 +39,17 @@
   .tag { font-weight: 700; }
   .badge { display: inline-block; font-size: 13px; padding: 2px 8px; border-radius: 99px; color: #fff; white-space: nowrap; }
   .b-preg { background: var(--preg); } .b-wait { background: var(--wait); } .b-open { background: var(--open); }
-  .b-alert { background: var(--alert); } .b-off { background: #9aa09b; }
+  .b-alert { background: var(--alert); } .b-off { background: #9aa09b; } .b-stop { background: #7b5ea7; }
+  .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 8px; }
+  .stat { border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: #fafaf7; }
+  .stat .lbl { font-size: 13px; color: var(--sub); }
+  .stat .val { font-size: 24px; font-weight: 700; margin: 2px 0; }
+  .stat .val small { font-size: 14px; font-weight: 400; }
+  .stat .det { font-size: 12px; color: var(--sub); line-height: 1.4; }
+  .stat.weak .val { color: var(--sub); }
+  .range { display: flex; gap: 8px; align-items: center; }
+  .range input { padding: 8px; font-size: 15px; }
+  .note { font-size: 13px; color: var(--sub); line-height: 1.6; }
   .when { min-width: 64px; text-align: right; font-size: 14px; }
   .over { color: var(--alert); font-weight: 700; }
   button.btn, a.btn { display: block; width: 100%; padding: 14px; font-size: 17px; border-radius: 10px; border: 0;
@@ -83,6 +93,7 @@
 <nav id="tabs" hidden>
   <button type="button" data-tab="tasks">予定</button>
   <button type="button" data-tab="cows">牛一覧</button>
+  <button type="button" data-tab="stats">成績</button>
   <button type="button" data-tab="farms" class="vet-only">農場管理</button>
 </nav>
 <div id="toast"></div>
@@ -107,6 +118,13 @@ const CONFIG = {
   ET_EMBRYO_AGE: 7,        // 移植胚の日齢（ETは予定日をこの日数だけ前倒し）
   LOOKAHEAD: 14,           // 予定タブに何日先まで出すか
   LOOKBACK: 30,            // 期限超過を何日前まで出すか
+  // ---- 成績タブ ----
+  CI_GEST: 285,            // 品種が GEST にないときの妊娠期間（予測分娩間隔 = 空胎日数 + 品種の妊娠期間）
+  CYCLE: 21,               // 授精実施率・妊娠率の1周期（日）
+  SAME_HEAT_DAYS: 3,       // 前の授精から○日以内の授精は「同じ発情での追い授精」として1回に数える
+  RETURN_HEAT_MIN: 15,     // 授精後○日以降の発情記録は「不受胎（再発情）」とみなす
+  CALVING_MATCH: [255, 300], // 授精（受胎）からこの日数で分娩していれば、鑑定記録がなくても受胎とみなす
+  SMALL_N: 20,             // 分母がこれ未満なら「参考値」と表示
 };
 // =====================================================================
 
@@ -180,7 +198,12 @@ function analyze(cow, evs) {
   const returned = service && !preg && lastHeat && diffDays(lastHeat, service.event_date) >= 15;
 
   let status, cls;
+  const stopped = cow.breeding_stop_date && cow.breeding_stop_date <= t;
   if (preg === '妊娠') { status = '妊娠'; cls = 'preg'; }
+  else if (stopped) {
+    return { status: '繁殖中止', cls: 'stop', due: null, dim: lastCalving ? diffDays(t, lastCalving) : null, service, lastCalving,
+             parity: (cow.parity || 0) + calvings, sinceService: null, tasks: [] };
+  }
   else if (service && !returned && preg !== '不受胎') { status = preg === '再検' ? '再検待ち' : '鑑定待ち'; cls = 'wait'; }
   else { status = '空胎'; cls = 'open'; }
 
@@ -327,7 +350,7 @@ function go(tab, cowId = null) { state.tab = tab; state.cowId = cowId; render();
 function render() {
   document.querySelectorAll('#tabs button').forEach(b =>
     b.classList.toggle('on', b.dataset.tab === state.tab || (state.tab === 'cow' && b.dataset.tab === 'cows')));
-  ({ tasks: renderTasks, cows: renderCows, cow: renderCow, farms: renderFarms, settings: renderSettings }[state.tab] || renderTasks)();
+  ({ tasks: renderTasks, cows: renderCows, cow: renderCow, stats: renderStats, farms: renderFarms, settings: renderSettings }[state.tab] || renderTasks)();
 }
 const farmName = id => state.farms.find(f => f.id === id)?.name ?? '';
 const showFarm = () => state.farmId === 'ALL';
@@ -368,7 +391,7 @@ function bindCowTaps() {
 
 // ---------- 牛一覧 ----------
 function renderCows() {
-  const filters = [['all', 'すべて'], ['preg', '妊娠'], ['wait', '鑑定待ち'], ['open', '空胎'], ['off', '飼養終了']];
+  const filters = [['all', 'すべて'], ['preg', '妊娠'], ['wait', '鑑定待ち'], ['open', '空胎'], ['stop', '繁殖中止'], ['off', '飼養終了']];
   const q = state.q.toLowerCase();
   const cows = state.cows.filter(c => {
     const inf = state.info.get(c.id);
@@ -408,6 +431,7 @@ function renderCow() {
         <span class="badge ${c.active ? 'b-' + inf.cls : 'b-off'}">${c.active ? inf.status : '終了'}</span></div>
       <div class="muted">${esc(c.breed)}・${summaryLine(inf)}${c.birth_date ? `・${md(c.birth_date)}/${toD(c.birth_date).getUTCFullYear()}生` : ''}</div>
       ${inf.due ? `<div>分娩予定日: <b>${inf.due}</b>（${rel(inf.due)}）</div>` : ''}
+      ${c.breeding_stop_date ? `<div>繁殖中止日: <b>${c.breeding_stop_date}</b></div>` : ''}
       ${c.note ? `<div class="muted">${esc(c.note)}</div>` : ''}
     </div>
     <h3>記録する</h3>
@@ -479,6 +503,7 @@ function renderCowForm(cow) {
       <label>生年月日（任意）</label><input id="cBirth" type="date" value="${esc(v.birth_date)}">
       <label>登録時点の産次（未経産なら0）</label><input id="cPar" type="number" min="0" value="${v.parity}" inputmode="numeric">
       <label>メモ（任意）</label><textarea id="cNote">${esc(v.note)}</textarea>
+      <label>繁殖中止日（任意：この日以降は授精対象から外し、成績にも数えない）</label><input id="cStop" type="date" value="${esc(v.breeding_stop_date)}">
       ${isNew ? '' : `<label><input id="cAct" type="checkbox" ${v.active ? 'checked' : ''} style="width:auto"> 飼養中（出荷・廃用したら外す）</label>`}
       <button class="btn" id="save">保存</button>
     </div>`;
@@ -487,6 +512,7 @@ function renderCowForm(cow) {
     const row = {
       ear_tag: $('#cTag').value.trim(), name: $('#cName').value.trim() || null, breed: $('#cBreed').value,
       birth_date: $('#cBirth').value || null, parity: parseInt($('#cPar').value, 10) || 0, note: $('#cNote').value.trim() || null,
+      breeding_stop_date: $('#cStop').value || null,
     };
     if (!row.ear_tag) return toast('番号を入れてください', true);
     $('#save').disabled = true;
@@ -501,6 +527,186 @@ function renderCowForm(cow) {
     if (res.error) { $('#save').disabled = false; return fail(res.error); }
     toast('保存しました'); await loadData(); go('cow', res.data.id);
   };
+}
+
+// ---------- 繁殖成績の計算 ----------
+// 1頭分の授精履歴を作る（追い授精はまとめ、各授精の結果＝受胎/不受胎/不明 を判定）
+function serviceHistory(evs) {
+  const calvings = evs.filter(e => e.event_type === '分娩').map(e => e.event_date);
+  const svc = [];
+  for (const e of evs) {
+    if (e.event_type !== '授精' && e.event_type !== '受精卵移植') continue;
+    const last = svc[svc.length - 1];
+    if (last && diffDays(e.event_date, last.date) <= CONFIG.SAME_HEAT_DAYS) continue; // 追い授精
+    svc.push({ date: e.event_date, et: e.event_type === '受精卵移植' });
+  }
+  svc.forEach((s, i) => {
+    s.concept = s.et ? addDays(s.date, -CONFIG.ET_EMBRYO_AGE) : s.date;   // 受胎日相当
+    s.calving = calvings.filter(c => c < s.date).pop() || null;           // 直前の分娩
+    s.first = !!s.calving && (i === 0 || svc[i - 1].date < s.calving);    // 分娩後初回の授精か
+    const nextSvc = svc[i + 1] ? svc[i + 1].date : null;
+    s.outcome = null;
+    for (const e of evs) {
+      if (e.event_date <= s.date) continue;
+      if (nextSvc && e.event_date >= nextSvc) { s.outcome = 'open'; break; }   // 次の授精をした＝不受胎
+      const t = e.event_type;
+      if (t === '妊娠鑑定') {
+        if (diffDays(e.event_date, s.date) < 20) continue;                  // 授精直後すぎる鑑定はこの授精のものではない
+        if (e.result === '妊娠') { s.outcome = 'preg'; break; }
+        if (e.result === '不受胎') { s.outcome = 'open'; break; }
+        continue;                                                            // 再検は次の記録を見る
+      }
+      if (t === '流産') { s.outcome = 'preg'; break; }                       // 流産＝一度は受胎していた
+      if (t === '発情' && diffDays(e.event_date, s.date) >= CONFIG.RETURN_HEAT_MIN) { s.outcome = 'open'; break; }
+      if (t === '分娩') {
+        const g = diffDays(e.event_date, s.concept);
+        s.outcome = (g >= CONFIG.CALVING_MATCH[0] && g <= CONFIG.CALVING_MATCH[1]) ? 'preg' : null;
+        break;
+      }
+    }
+    if (!s.outcome && nextSvc) s.outcome = 'open';
+  });
+  return { calvings, svc };
+}
+
+// 21日周期ごとの「授精対象だったか・授精したか・受胎したか」
+function cowCycles(cow, evs, hist, from, to, asOf) {
+  const out = [];
+  let stop = cow.breeding_stop_date || null;
+  if (!cow.active && !stop) stop = evs.length ? evs[evs.length - 1].event_date : '0000-00-00'; // 中止日なしで飼養終了→最後の記録日で打ち切り
+  const cal = hist.calvings;
+  for (let k = 0; k < cal.length; k++) {
+    const c = cal[k], next = cal[k + 1] || null;
+    const conc = hist.svc.find(s => s.calving === c && s.outcome === 'preg');
+    for (let cs = addDays(c, CONFIG.VWP_DAYS); ; cs = addDays(cs, CONFIG.CYCLE)) {
+      const ce = addDays(cs, CONFIG.CYCLE - 1);
+      if (ce > asOf) break;                       // まだ終わっていない周期
+      if (next && ce >= next) break;              // 次の分娩
+      if (stop && ce >= stop) break;              // 繁殖中止・退出
+      if (conc && conc.date < cs) break;          // すでに受胎済み
+      if (hist.svc.some(s => s.calving === c && !s.outcome && s.date < cs)) break; // 結果待ちの授精のあと（受胎しているかもしれない）
+      if (cs >= from && cs <= to) {
+        const inCyc = hist.svc.filter(s => s.date >= cs && s.date <= ce);
+        out.push({
+          bred: inCyc.length > 0,
+          preg: !!(conc && conc.date >= cs && conc.date <= ce),
+          known: inCyc.every(s => s.outcome),     // 結果が出ていない授精を含む周期は妊娠率から除く
+        });
+      }
+      if (conc && conc.date <= ce) break;
+    }
+  }
+  return out;
+}
+
+function calcStats(cows, from, to) {
+  const asOf = todayStr();
+  const r = { svc: 0, svcP: 0, svcU: 0, f: 0, fP: 0, fU: 0, cyc: 0, cycB: 0, pc: 0, pcP: 0, fDays: [], dOpen: [], ci: [] };
+  for (const cow of cows) {
+    const evs = state.evByCow.get(cow.id) || [];
+    const hist = serviceHistory(evs);
+    for (const s of hist.svc) {
+      if (s.date < from || s.date > to) continue;
+      if (s.outcome) { r.svc++; if (s.outcome === 'preg') r.svcP++; } else r.svcU++;
+      if (s.first) {
+        r.fDays.push(diffDays(s.date, s.calving));
+        if (s.outcome) { r.f++; if (s.outcome === 'preg') r.fP++; } else r.fU++;
+      }
+      if (s.outcome === 'preg' && s.calving) {
+        const d = diffDays(s.concept, s.calving);
+        r.dOpen.push(d);
+        r.ci.push(d + (CONFIG.GEST[cow.breed] ?? CONFIG.CI_GEST));   // 品種ごとの妊娠期間
+      }
+    }
+    for (const y of cowCycles(cow, evs, hist, from, to, asOf)) {
+      r.cyc++; if (y.bred) r.cycB++;
+      if (y.known) { r.pc++; if (y.preg) r.pcP++; }
+    }
+  }
+  return r;
+}
+
+function wilson(x, n) {
+  if (!n) return null;
+  const z = 1.96, p = x / n, d = 1 + z * z / n;
+  const c = (p + z * z / (2 * n)) / d, h = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d;
+  return [Math.max(0, c - h), Math.min(1, c + h)];
+}
+const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+const pct = v => (v * 100).toFixed(0);
+
+function statRate(label, x, n, extra = '') {
+  if (!n) return `<div class="stat weak"><div class="lbl">${label}</div><div class="val">—</div><div class="det">対象なし${extra}</div></div>`;
+  const ci = wilson(x, n), weak = n < CONFIG.SMALL_N;
+  return `<div class="stat ${weak ? 'weak' : ''}"><div class="lbl">${label}</div>
+    <div class="val">${pct(x / n)}<small>%</small></div>
+    <div class="det">${x}/${n}・95%CI ${pct(ci[0])}〜${pct(ci[1])}%${weak ? '・参考値' : ''}${extra}</div></div>`;
+}
+function statDays(label, arr, add = 0) {
+  if (!arr.length) return `<div class="stat weak"><div class="lbl">${label}</div><div class="val">—</div><div class="det">対象なし</div></div>`;
+  const v = arr.map(x => x + add).sort((a, b) => a - b);
+  const med = v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
+  return `<div class="stat ${v.length < CONFIG.SMALL_N ? 'weak' : ''}"><div class="lbl">${label}</div>
+    <div class="val">${avg(v).toFixed(0)}<small>日</small></div>
+    <div class="det">${v.length}頭・中央値 ${med.toFixed(0)}日・${v[0]}〜${v[v.length - 1]}日</div></div>`;
+}
+function statsCard(title, r) {
+  return `<div class="card">${title ? `<b>${esc(title)}</b>` : ''}
+    <div class="stats">
+      ${statRate('受胎率', r.svcP, r.svc, r.svcU ? `・判定待ち${r.svcU}` : '')}
+      ${statRate('初回授精受胎率', r.fP, r.f, r.fU ? `・判定待ち${r.fU}` : '')}
+      ${statRate('授精実施率', r.cycB, r.cyc)}
+      ${statRate('妊娠率', r.pcP, r.pc)}
+      ${statDays('初回授精日数', r.fDays)}
+      ${statDays('空胎日数', r.dOpen)}
+      ${statDays('分娩間隔（予測）', r.ci)}
+    </div></div>`;
+}
+
+function statsRange() {
+  const t = todayStr(), y = +t.slice(0, 4);
+  switch (state.statsPeriod || '12m') {
+    case '6m': return [addDays(t, -182), t];
+    case 'ytd': return [`${y}-01-01`, t];
+    case 'last': return [`${y - 1}-01-01`, `${y - 1}-12-31`];
+    case 'custom': return [state.statsFrom || addDays(t, -365), state.statsTo || t];
+    default: return [addDays(t, -365), t];
+  }
+}
+
+function renderStats() {
+  const [from, to] = statsRange();
+  const periods = [['12m', '直近12か月'], ['6m', '直近6か月'], ['ytd', '今年'], ['last', '昨年'], ['custom', '期間指定']];
+  const all = state.farmId === 'ALL';
+  let body;
+  if (all) {
+    const groups = state.farms.map(f => ({ f, cows: state.cows.filter(c => c.farm_id === f.id) })).filter(g => g.cows.length);
+    body = statsCard('全農場', calcStats(state.cows, from, to)) +
+      groups.map(g => statsCard(g.f.name, calcStats(g.cows, from, to))).join('');
+  } else {
+    body = statsCard('', calcStats(state.cows, from, to));
+  }
+  $('#main').innerHTML = `
+    <div class="chips">${periods.map(([k, l]) => `<button data-p="${k}" class="${(state.statsPeriod || '12m') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    ${(state.statsPeriod === 'custom') ? `<div class="range"><input id="sFrom" type="date" value="${from}"><span>〜</span><input id="sTo" type="date" value="${to}"></div>` : ''}
+    <div class="muted" style="margin:6px 2px">${from} 〜 ${to}</div>
+    ${state.cows.length ? body : '<div class="empty">まだ牛が登録されていません</div>'}
+    <div class="card note">
+      <b>計算のしかた</b><br>
+      ・<b>受胎率</b>：期間内の授精（ET含む）のうち、結果が分かったものに占める受胎の割合。鑑定「妊娠」・流産・予定どおりの分娩を受胎、鑑定「不受胎」・${CONFIG.RETURN_HEAT_MIN}日以降の発情・次の授精を不受胎とします。${CONFIG.SAME_HEAT_DAYS}日以内の追い授精は1回と数えます<br>
+      ・<b>初回授精受胎率</b>：分娩後1回目の授精の受胎率<br>
+      ・<b>授精実施率／妊娠率</b>：分娩後${CONFIG.VWP_DAYS}日から${CONFIG.CYCLE}日ごとの周期で、授精対象だった周期のうち授精した／受胎した割合。受胎・次の分娩・繁殖中止日で対象から外れます。妊娠率は、結果待ちの授精を含む周期を除いて計算します<br>
+      ・<b>初回授精日数</b>：分娩から初回授精まで（期間内の初回授精）<br>
+      ・<b>空胎日数</b>：分娩から受胎した授精まで（ETは移植日−${CONFIG.ET_EMBRYO_AGE}日）<br>
+      ・<b>分娩間隔（予測）</b>：空胎日数＋品種ごとの妊娠期間（${Object.entries(CONFIG.GEST).map(([k, v]) => `${k}${v}日`).join('・')}）<br>
+      ・分娩の記録がない牛（未経産・登録前に分娩した牛）は、受胎率以外には入りません<br>
+      ・分母が${CONFIG.SMALL_N}未満の値は「参考値」です。95%CIは、真の値がおおよそこの範囲にあるという目安です
+    </div>`;
+  document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { state.statsPeriod = b.dataset.p; renderStats(); });
+  if (state.statsPeriod === 'custom') {
+    $('#sFrom').onchange = e => { state.statsFrom = e.target.value; renderStats(); };
+    $('#sTo').onchange = e => { state.statsTo = e.target.value; renderStats(); };
+  }
 }
 
 // ---------- 農場管理（獣医のみ） ----------
